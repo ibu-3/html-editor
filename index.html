@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HTML Editor</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/material-darker.min.css">
+<style>
+  :root { --bg:#1e1e1e; --bar:#252526; --fg:#ddd; --accent:#4fa3ff; --border:#3a3a3a; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--fg);
+    font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; }
+  body { display:flex; flex-direction:column; }
+  header { display:flex; align-items:center; gap:6px; padding:6px 10px; background:var(--bar);
+    border-bottom:1px solid var(--border); flex-wrap:wrap; }
+  header h1 { font-size:14px; margin:0 10px 0 0; font-weight:600; }
+  button, label.btn { background:#333; color:var(--fg); border:1px solid var(--border); border-radius:4px;
+    padding:5px 10px; font-size:13px; cursor:pointer; }
+  button:hover, label.btn:hover { background:#3d3d3d; border-color:var(--accent); }
+  .spacer { flex:1; }
+  #status { font-size:12px; opacity:.7; }
+  #main { flex:1; display:flex; min-height:0; }
+  #editorPane { flex:1 1 50%; min-width:150px; display:flex; flex-direction:column; }
+  #editorPane .CodeMirror { flex:1; height:auto; font-size:14px;
+    font-family: ui-monospace, Menlo, Consolas, monospace; }
+  #editorPane textarea.fallback { flex:1; width:100%; background:#212121; color:#eee; border:0;
+    padding:10px; font: 14px ui-monospace, Menlo, Consolas, monospace; resize:none; outline:none; }
+  #divider { width:6px; cursor:col-resize; background:var(--border); flex:0 0 auto; }
+  #divider:hover, #divider.drag { background:var(--accent); }
+  #previewPane { flex:1 1 50%; min-width:150px; background:#fff; position:relative; }
+  #preview { width:100%; height:100%; border:0; background:#fff; }
+  #main.dragging iframe { pointer-events:none; }
+  body.no-preview #previewPane, body.no-preview #divider { display:none; }
+  #toast { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:#333;
+    color:#fff; padding:8px 14px; border-radius:6px; font-size:13px; opacity:0; transition:opacity .2s;
+    pointer-events:none; border:1px solid var(--accent); }
+  #toast.show { opacity:1; }
+  @media (max-width: 700px) {
+    #main { flex-direction:column; }
+    #divider { width:auto; height:6px; cursor:row-resize; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>HTML Editor</h1>
+  <button id="btnNew" title="新規">新規</button>
+  <label class="btn" title="ファイルを開く">開く<input type="file" id="fileInput" accept=".html,.htm,.txt" hidden></label>
+  <button id="btnSave" title="Ctrl+S">ダウンロード</button>
+  <button id="btnShare" title="内容をURLに埋め込んでコピー">共有URL</button>
+  <button id="btnRun" title="Ctrl+Enter">実行</button>
+  <label style="font-size:13px"><input type="checkbox" id="autoRun" checked> 自動更新</label>
+  <button id="btnToggle">プレビュー表示切替</button>
+  <button id="btnPopout">別タブで開く</button>
+  <span class="spacer"></span>
+  <span id="status"></span>
+</header>
+
+<div id="main">
+  <div id="editorPane"><textarea id="code"></textarea></div>
+  <div id="divider"></div>
+  <div id="previewPane">
+    <iframe id="preview" sandbox="allow-scripts allow-modals allow-forms allow-popups"></iframe>
+  </div>
+</div>
+<div id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/xml/xml.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/javascript/javascript.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/css/css.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/htmlmixed/htmlmixed.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/closetag.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/closebrackets.min.js"></script>
+<script>
+(() => {
+  const STORAGE_KEY = 'html-editor:content';
+  const NAME_KEY = 'html-editor:filename';
+  const TEMPLATE = `<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>Hello</title>
+  <style>
+    body { font-family: sans-serif; padding: 2rem; }
+    h1 { color: #2563eb; }
+  </style>
+</head>
+<body>
+  <h1>Hello, world!</h1>
+  <button onclick="alert('clicked!')">Click me</button>
+  <script>
+    console.log('ready');
+  <\/script>
+</body>
+</html>
+`;
+
+  const $ = id => document.getElementById(id);
+  const statusEl = $('status');
+  let fileName = safeGet(NAME_KEY) || 'index.html';
+
+  // ---------- storage (ブラウザ内のみ) ----------
+  function safeGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
+  function safeSet(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } }
+
+  // ---------- editor ----------
+  let editor;
+  const textarea = $('code');
+  if (window.CodeMirror) {
+    editor = CodeMirror.fromTextArea(textarea, {
+      mode: 'htmlmixed', theme: 'material-darker', lineNumbers: true, lineWrapping: true,
+      indentUnit: 2, tabSize: 2, autoCloseTags: true, autoCloseBrackets: true,
+      extraKeys: {
+        'Tab': cm => cm.somethingSelected() ? cm.indentSelection('add') : cm.replaceSelection('  '),
+        'Shift-Tab': cm => cm.indentSelection('subtract'),
+      },
+    });
+  } else {
+    // CDNが読めない場合のフォールバック
+    textarea.className = 'fallback';
+    textarea.addEventListener('keydown', e => {
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        const s = textarea.selectionStart;
+        textarea.setRangeText('  ', s, textarea.selectionEnd, 'end');
+        textarea.dispatchEvent(new Event('input'));
+      }
+    });
+    editor = {
+      getValue: () => textarea.value,
+      setValue: v => { textarea.value = v; textarea.dispatchEvent(new Event('input')); },
+      on: (ev, fn) => textarea.addEventListener('input', fn),
+      refresh() {}, focus: () => textarea.focus(),
+    };
+  }
+
+  // ---------- preview ----------
+  const preview = $('preview');
+  function run() { preview.srcdoc = editor.getValue(); }
+
+  let timer;
+  editor.on('change', () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if ($('autoRun').checked) run();
+      setStatus(safeSet(STORAGE_KEY, editor.getValue()) ? '自動保存済み (ブラウザ内)' : '保存できません');
+    }, 400);
+  });
+
+  function setStatus(t) { statusEl.textContent = `${fileName} — ${t}`; }
+  function toast(msg) {
+    const t = $('toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2000);
+  }
+
+  // ---------- share via URL hash ----------
+  const b64url = bytes => {
+    let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  };
+  const fromB64url = str => {
+    str = str.replace(/-/g, '+').replace(/_/g, '/');
+    const bin = atob(str); const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  };
+  async function compress(text) {
+    const stream = new Blob([text]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+  async function decompress(bytes) {
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return await new Response(stream).text();
+  }
+
+  $('btnShare').onclick = async () => {
+    try {
+      const code = 'z' + b64url(await compress(editor.getValue()));
+      const url = `${location.origin}${location.pathname}#${code}`;
+      history.replaceState(null, '', '#' + code);
+      await navigator.clipboard.writeText(url);
+      toast(url.length > 8000 ? 'URLをコピーしました(長いので一部環境で開けない可能性あり)' : '共有URLをコピーしました');
+    } catch (e) {
+      toast('共有URLの作成に失敗: ' + e.message);
+    }
+  };
+
+  // ---------- file ops ----------
+  $('btnNew').onclick = () => {
+    if (!confirm('現在の内容を破棄して新規作成しますか？')) return;
+    fileName = 'index.html'; safeSet(NAME_KEY, fileName);
+    history.replaceState(null, '', location.pathname);
+    editor.setValue(TEMPLATE);
+  };
+
+  $('fileInput').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    fileName = f.name; safeSet(NAME_KEY, fileName);
+    editor.setValue(await f.text());
+    run(); e.target.value = '';
+    toast(`${f.name} を開きました`);
+  };
+
+  function download() {
+    const blob = new Blob([editor.getValue()], { type: 'text/html' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = fileName;
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  $('btnSave').onclick = download;
+  $('btnRun').onclick = run;
+
+  $('btnToggle').onclick = () => { document.body.classList.toggle('no-preview'); editor.refresh(); };
+  $('btnPopout').onclick = () => {
+    const url = URL.createObjectURL(new Blob([editor.getValue()], { type: 'text/html' }));
+    window.open(url, '_blank');
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  };
+
+  // ---------- keyboard ----------
+  document.addEventListener('keydown', e => {
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); download(); }
+    if (mod && e.key === 'Enter') { e.preventDefault(); run(); }
+  });
+
+  // ---------- resizable divider ----------
+  const main = $('main'), divider = $('divider'), edPane = $('editorPane'), pvPane = $('previewPane');
+  divider.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    divider.setPointerCapture(e.pointerId);
+    divider.classList.add('drag'); main.classList.add('dragging');
+    const vertical = getComputedStyle(main).flexDirection === 'column';
+    const move = ev => {
+      const r = main.getBoundingClientRect();
+      let ratio = vertical ? (ev.clientY - r.top) / r.height : (ev.clientX - r.left) / r.width;
+      ratio = Math.min(0.9, Math.max(0.1, ratio));
+      edPane.style.flex = `0 0 ${ratio * 100}%`;
+      pvPane.style.flex = '1 1 0';
+      editor.refresh();
+    };
+    const up = () => {
+      divider.removeEventListener('pointermove', move);
+      divider.removeEventListener('pointerup', up);
+      divider.classList.remove('drag'); main.classList.remove('dragging');
+    };
+    divider.addEventListener('pointermove', move);
+    divider.addEventListener('pointerup', up);
+  });
+
+  // ---------- init ----------
+  async function init() {
+    let content = null;
+    const hash = location.hash.slice(1);
+    if (hash.startsWith('z')) {
+      try { content = await decompress(fromB64url(hash.slice(1))); toast('共有URLから読み込みました'); }
+      catch { toast('共有URLの読み込みに失敗しました'); }
+    }
+    if (content == null) content = safeGet(STORAGE_KEY);
+    editor.setValue(content ?? TEMPLATE);
+    run();
+    setStatus('準備完了');
+    editor.focus();
+  }
+  window.addEventListener('beforeunload', () => safeSet(STORAGE_KEY, editor.getValue()));
+  init();
+})();
+</script>
+</body>
+</html>
