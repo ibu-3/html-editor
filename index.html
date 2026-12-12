@@ -7,41 +7,87 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/material-darker.min.css">
 <style>
-  :root { --bg:#1e1e1e; --bar:#252526; --fg:#ddd; --accent:#4fa3ff; --border:#3a3a3a; }
+  :root { --bg:#1e1e1e; --bar:#252526; --side:#202020; --fg:#ddd; --muted:#999; --accent:#4fa3ff; --border:#3a3a3a; --hover:#2d2d2d; --sel:#094771; }
   * { box-sizing: border-box; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--fg);
     font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; }
   body { display:flex; flex-direction:column; }
   header { display:flex; align-items:center; gap:6px; padding:6px 10px; background:var(--bar);
     border-bottom:1px solid var(--border); flex-wrap:wrap; }
-  header h1 { font-size:14px; margin:0 10px 0 0; font-weight:600; }
-  button, label.btn { background:#333; color:var(--fg); border:1px solid var(--border); border-radius:4px;
-    padding:5px 10px; font-size:13px; cursor:pointer; }
+  header h1 { font-size:14px; margin:0 8px 0 0; font-weight:600; }
+  .sep { width:1px; height:20px; background:var(--border); margin:0 4px; }
+  button, label.btn, select { background:#333; color:var(--fg); border:1px solid var(--border); border-radius:4px;
+    padding:4px 9px; font-size:13px; cursor:pointer; font-family:inherit; }
   button:hover, label.btn:hover { background:#3d3d3d; border-color:var(--accent); }
   .spacer { flex:1; }
-  #status { font-size:12px; opacity:.7; }
+  #status { font-size:12px; color:var(--muted); }
+
   #main { flex:1; display:flex; min-height:0; }
-  #editorPane { flex:1 1 50%; min-width:150px; display:flex; flex-direction:column; }
-  #editorPane .CodeMirror { flex:1; height:auto; font-size:14px;
+
+  /* sidebar */
+  #sidebar { width:220px; flex:0 0 auto; background:var(--side); border-right:1px solid var(--border);
+    display:flex; flex-direction:column; min-height:0; }
+  #sidebar .head { display:flex; align-items:center; padding:6px 8px; font-size:11px; letter-spacing:.05em;
+    color:var(--muted); text-transform:uppercase; gap:4px; }
+  #sidebar .head span { flex:1; }
+  #sidebar .head button { padding:2px 6px; font-size:12px; }
+  #tree { flex:1; overflow:auto; font-size:13px; padding-bottom:20px; user-select:none; }
+  #tree.drop-root { outline:1px dashed var(--accent); outline-offset:-3px; }
+  .row { display:flex; align-items:center; height:24px; padding-right:4px; cursor:pointer; white-space:nowrap; }
+  .row:hover { background:var(--hover); }
+  .row.active { background:var(--sel); }
+  .row.folder-sel { box-shadow: inset 2px 0 0 var(--accent); }
+  .row.drop { outline:1px dashed var(--accent); outline-offset:-2px; }
+  .row .ico { width:18px; text-align:center; flex:0 0 auto; font-size:11px; color:var(--muted); }
+  .row .name { flex:1; overflow:hidden; text-overflow:ellipsis; }
+  .row .acts { display:none; gap:2px; }
+  .row:hover .acts { display:flex; }
+  .row .acts button { padding:0 5px; font-size:11px; line-height:18px; background:transparent; border-color:transparent; }
+  .row .acts button:hover { border-color:var(--accent); }
+  .ext-html { color:#e8915b; } .ext-css { color:#58a6ff; } .ext-js { color:#e5c07b; }
+  .ext-img { color:#c678dd; } .ext-other { color:var(--muted); }
+
+  /* editor */
+  #editorPane { flex:1 1 50%; min-width:150px; display:flex; flex-direction:column; min-height:0; }
+  #tabs { display:flex; background:var(--bar); border-bottom:1px solid var(--border); overflow-x:auto; flex:0 0 auto; min-height:32px; }
+  .tab { display:flex; align-items:center; gap:6px; padding:0 8px 0 12px; height:32px; font-size:13px;
+    border-right:1px solid var(--border); cursor:pointer; white-space:nowrap; color:var(--muted); }
+  .tab.active { background:var(--bg); color:var(--fg); box-shadow: inset 0 2px 0 var(--accent); }
+  .tab .x { border:0; background:transparent; padding:0 4px; font-size:14px; color:inherit; line-height:1; }
+  .tab .x:hover { background:#444; }
+  #editorWrap { flex:1; position:relative; min-height:0; }
+  #editorWrap .CodeMirror { position:absolute; inset:0; height:auto; font-size:14px;
     font-family: ui-monospace, Menlo, Consolas, monospace; }
-  #editorPane textarea.fallback { flex:1; width:100%; background:#212121; color:#eee; border:0;
-    padding:10px; font: 14px ui-monospace, Menlo, Consolas, monospace; resize:none; outline:none; }
+  #binaryView, #emptyView { position:absolute; inset:0; display:none; align-items:center; justify-content:center;
+    flex-direction:column; gap:10px; color:var(--muted); font-size:13px; padding:20px; text-align:center; overflow:auto; }
+  #binaryView img { max-width:100%; max-height:80%; background:repeating-conic-gradient(#555 0 25%, #444 0 50%) 0 0/16px 16px; }
+
   #divider { width:6px; cursor:col-resize; background:var(--border); flex:0 0 auto; }
   #divider:hover, #divider.drag { background:var(--accent); }
-  #previewPane { flex:1 1 50%; min-width:150px; background:#fff; position:relative; }
-  #preview { width:100%; height:100%; border:0; background:#fff; }
+
+  /* preview */
+  #previewPane { flex:1 1 50%; min-width:150px; display:flex; flex-direction:column; min-height:0; }
+  #previewBar { display:flex; align-items:center; gap:6px; padding:4px 8px; background:var(--bar);
+    border-bottom:1px solid var(--border); font-size:12px; flex:0 0 auto; height:32px; }
+  #previewBar select { flex:1; min-width:0; padding:2px 6px; }
+  #preview { flex:1; width:100%; border:0; background:#fff; }
   #main.dragging iframe { pointer-events:none; }
   body.no-preview #previewPane, body.no-preview #divider { display:none; }
+  body.no-sidebar #sidebar { display:none; }
+
   footer { padding:4px 10px; background:var(--bar); border-top:1px solid var(--border);
     font-size:12px; color:#aaa; text-align:right; flex:0 0 auto; }
   footer a { color:var(--accent); text-decoration:none; }
   footer a:hover { text-decoration:underline; }
-  #toast { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:#333;
+
+  #toast { position:fixed; bottom:36px; left:50%; transform:translateX(-50%); background:#333;
     color:#fff; padding:8px 14px; border-radius:6px; font-size:13px; opacity:0; transition:opacity .2s;
-    pointer-events:none; border:1px solid var(--accent); bottom:36px; }
+    pointer-events:none; border:1px solid var(--accent); z-index:10; max-width:90vw; }
   #toast.show { opacity:1; }
-  @media (max-width: 700px) {
+
+  @media (max-width: 800px) {
     #main { flex-direction:column; }
+    #sidebar { width:auto; max-height:28vh; border-right:0; border-bottom:1px solid var(--border); }
     #divider { width:auto; height:6px; cursor:row-resize; }
   }
 </style>
@@ -49,29 +95,57 @@
 <body>
 <header>
   <h1>HTML Editor</h1>
-  <button id="btnNew" title="新規">新規</button>
-  <label class="btn" title="ファイルを開く">開く<input type="file" id="fileInput" accept=".html,.htm,.txt" hidden></label>
-  <button id="btnSave" title="Ctrl+S">ダウンロード</button>
-  <button id="btnShare" title="内容をURLに埋め込んでコピー">共有URL</button>
+  <button id="btnNewProject" title="空のプロジェクトを作る">新規プロジェクト</button>
+  <label class="btn" title="ファイルを追加（画像もOK）">ファイル追加<input type="file" id="inFiles" multiple hidden></label>
+  <label class="btn" title="フォルダごと読み込む（今のプロジェクトは置き換え）">フォルダを開く<input type="file" id="inFolder" webkitdirectory hidden></label>
+  <label class="btn" title="ZIPを読み込む（今のプロジェクトは置き換え）">ZIPを開く<input type="file" id="inZip" accept=".zip" hidden></label>
+  <span class="sep"></span>
+  <button id="btnZip" title="Ctrl+S">ZIPダウンロード</button>
+  <button id="btnShare" title="プロジェクト全体をURLに埋め込んでコピー">共有URL</button>
+  <span class="sep"></span>
   <button id="btnRun" title="Ctrl+Enter">実行</button>
   <label style="font-size:13px"><input type="checkbox" id="autoRun" checked> 自動更新</label>
+  <button id="btnSidebar">ツリー表示切替</button>
   <button id="btnToggle">プレビュー表示切替</button>
-  <button id="btnPopout">別タブで開く</button>
   <span class="spacer"></span>
   <span id="status"></span>
 </header>
 
 <div id="main">
-  <div id="editorPane"><textarea id="code"></textarea></div>
+  <aside id="sidebar">
+    <div class="head">
+      <span>ファイル</span>
+      <button id="btnNewFile" title="新しいファイル">＋ファイル</button>
+      <button id="btnNewFolder" title="新しいフォルダ">＋フォルダ</button>
+    </div>
+    <div id="tree"></div>
+  </aside>
+
+  <div id="editorPane">
+    <div id="tabs"></div>
+    <div id="editorWrap">
+      <textarea id="code"></textarea>
+      <div id="binaryView"><img alt=""><div class="info"></div></div>
+      <div id="emptyView">左のツリーからファイルを選んでください</div>
+    </div>
+  </div>
+
   <div id="divider"></div>
+
   <div id="previewPane">
+    <div id="previewBar">
+      <span>表示中:</span>
+      <select id="pageSelect" title="プレビューするHTML"></select>
+      <button id="btnReload" title="再読み込み">↻</button>
+      <button id="btnPopout" title="別タブで開く">↗</button>
+    </div>
     <iframe id="preview" sandbox="allow-scripts allow-modals allow-forms allow-popups"></iframe>
   </div>
 </div>
-<!-- ▼ 作成者欄：名前やリンクをここで書き換えてください -->
+
+<!-- ▼ 作成者欄 -->
 <footer>
-  作成: <span class="author">大阪教育大学附属高等学校池田校舎 プログラミング研究同好会</span>
-  <!-- 例: 作成者: <a href="https://github.com/yourname" target="_blank">yourname</a> -->
+  作成者: <span class="author">OKU-Ikeda HS P.R.C</span>
 </footer>
 <div id="toast"></div>
 
@@ -82,171 +156,872 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/htmlmixed/htmlmixed.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/closetag.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/closebrackets.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script>
 (() => {
-  const STORAGE_KEY = 'html-editor:content';
-  const NAME_KEY = 'html-editor:filename';
-  const TEMPLATE = `<!DOCTYPE html>
+  'use strict';
+  const $ = id => document.getElementById(id);
+
+  // ============================================================
+  //  初期プロジェクト
+  // ============================================================
+  const DEFAULT_FILES = {
+    'index.html': `<!DOCTYPE html>
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <title>Hello</title>
-  <style>
-    body { font-family: sans-serif; padding: 2rem; }
-    h1 { color: #2563eb; }
-  </style>
+  <title>Home</title>
+  <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+  <nav><a href="index.html">Home</a> | <a href="pages/about.html">About</a></nav>
   <h1>Hello, world!</h1>
-  <button onclick="alert('clicked!')">Click me</button>
-  <script>
-    console.log('ready');
-  <\/script>
+  <button id="btn">Click me</button>
+  <p id="out"></p>
+  <script src="js/main.js"><\/script>
+</body>
+</html>
+`,
+    'pages/about.html': `<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>About</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <nav><a href="../index.html">Home</a> | <a href="about.html">About</a></nav>
+  <h1>About</h1>
+  <p>サブフォルダのページから ../ で共通CSSを読み込んでいます。</p>
+</body>
+</html>
+`,
+    'css/style.css': `body {
+  font-family: sans-serif;
+  padding: 2rem;
+  line-height: 1.7;
+}
+h1 { color: #2563eb; }
+nav a { color: #555; }
+`,
+    'js/main.js': `const btn = document.getElementById('btn');
+const out = document.getElementById('out');
+let count = 0;
+
+btn.addEventListener('click', () => {
+  count++;
+  out.textContent = count + ' 回クリックされました';
+});
+`,
+  };
+
+  // ============================================================
+  //  状態
+  // ============================================================
+  const state = {
+    files: {},            // path -> { content: string, binary?: true (content は dataURL) }
+    folders: new Set(),   // 空フォルダも保持するため明示的に持つ
+    tabs: [],
+    active: null,
+    previewPath: null,
+    collapsed: new Set(),
+    selectedFolder: '',
+  };
+  const docs = new Map();   // path -> CodeMirror.Doc（タブごとの undo 履歴を保持）
+
+  // ============================================================
+  //  パスのユーティリティ
+  // ============================================================
+  const TEXT_EXT = /\.(html?|css|js|mjs|cjs|json|txt|md|svg|xml|csv|tsv|yml|yaml|gitignore)$/i;
+  const IMG_EXT = /\.(png|jpe?g|gif|webp|svg|ico|bmp|avif)$/i;
+  const isTextPath = p => TEXT_EXT.test(p) || !/\.[^/.]+$/.test(baseName(p));
+  const baseName = p => p.split('/').pop();
+  const dirName = p => { const i = p.lastIndexOf('/'); return i < 0 ? '' : p.slice(0, i); };
+  const extOf = p => (baseName(p).match(/\.([^.]+)$/) || [, ''])[1].toLowerCase();
+  const isHtml = p => /\.html?$/i.test(p);
+
+  function normalize(path) {
+    const out = [];
+    for (const seg of String(path).replace(/\\/g, '/').split('/')) {
+      if (!seg || seg === '.') continue;
+      if (seg === '..') { if (!out.length) return null; out.pop(); continue; }
+      out.push(seg);
+    }
+    return out.join('/');
+  }
+
+  // HTML/CSS 内の参照（相対パス）をプロジェクト内のパスに解決
+  function resolveRef(fromPath, ref) {
+    if (!ref) return null;
+    ref = ref.trim();
+    if (/^([a-z][a-z0-9+.-]*:|\/\/|#)/i.test(ref)) return null; // 外部URL・data:・#anchor
+    const clean = ref.split(/[?#]/)[0];
+    if (!clean) return null;
+    let joined;
+    try { joined = decodeURIComponent(clean); } catch { joined = clean; }
+    joined = joined.startsWith('/') ? joined : (dirName(fromPath) ? dirName(fromPath) + '/' : '') + joined;
+    const p = normalize(joined);
+    if (p == null) return null;
+    if (state.files[p]) return p;
+    // フォルダ指定なら index.html を探す
+    const idx = (p ? p + '/' : '') + 'index.html';
+    return state.files[idx] ? idx : null;
+  }
+
+  function allFolders() {
+    const set = new Set();
+    const add = p => { while (p) { set.add(p); p = dirName(p); } };
+    Object.keys(state.files).forEach(f => add(dirName(f)));
+    state.folders.forEach(add);
+    return set;
+  }
+
+  // ============================================================
+  //  保存（IndexedDB：ブラウザ内のみ）
+  // ============================================================
+  const idb = {
+    db: null,
+    open() {
+      return this.db ??= new Promise((res, rej) => {
+        const r = indexedDB.open('html-editor', 1);
+        r.onupgradeneeded = () => r.result.createObjectStore('kv');
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => rej(r.error);
+      });
+    },
+    async get(key) {
+      const db = await this.open();
+      return new Promise((res, rej) => {
+        const r = db.transaction('kv').objectStore('kv').get(key);
+        r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+      });
+    },
+    async set(key, val) {
+      const db = await this.open();
+      return new Promise((res, rej) => {
+        const tx = db.transaction('kv', 'readwrite');
+        tx.objectStore('kv').put(val, key);
+        tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error);
+      });
+    },
+  };
+
+  const snapshot = () => ({
+    files: state.files, folders: [...state.folders], tabs: state.tabs, active: state.active,
+    previewPath: state.previewPath, collapsed: [...state.collapsed],
+  });
+
+  let saveTimer;
+  function scheduleSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveNow, 500);
+  }
+  async function saveNow() {
+    clearTimeout(saveTimer);
+    try { await idb.set('project', snapshot()); setStatus('自動保存済み（ブラウザ内）'); }
+    catch (e) { setStatus('保存に失敗: ' + e.message); }
+  }
+
+  // ============================================================
+  //  エディタ
+  // ============================================================
+  if (!window.CodeMirror) {
+    document.body.innerHTML = '<p style="padding:2em">エディタ部品（CodeMirror）を読み込めませんでした。ネットワークを確認して再読み込みしてください。</p>';
+    return;
+  }
+  const editor = CodeMirror.fromTextArea($('code'), {
+    theme: 'material-darker', lineNumbers: true, lineWrapping: true,
+    indentUnit: 2, tabSize: 2, autoCloseTags: true, autoCloseBrackets: true,
+    extraKeys: {
+      'Tab': cm => cm.somethingSelected() ? cm.indentSelection('add') : cm.replaceSelection('  '),
+      'Shift-Tab': cm => cm.indentSelection('subtract'),
+    },
+  });
+
+  function modeFor(p) {
+    switch (extOf(p)) {
+      case 'html': case 'htm': return 'htmlmixed';
+      case 'css': return 'css';
+      case 'js': case 'mjs': case 'cjs': return 'javascript';
+      case 'json': return { name: 'javascript', json: true };
+      case 'svg': case 'xml': return 'xml';
+      default: return 'text/plain';
+    }
+  }
+
+  function getDoc(p) {
+    let d = docs.get(p);
+    if (!d) {
+      d = CodeMirror.Doc(state.files[p].content, modeFor(p));
+      d.on('change', () => {
+        if (!state.files[p]) return;
+        state.files[p].content = d.getValue();
+        scheduleSave();
+        schedulePreview(p);
+      });
+      docs.set(p, d);
+    }
+    return d;
+  }
+
+  const blankDoc = CodeMirror.Doc('');
+
+  function showEditorFor(p) {
+    const cmEl = editor.getWrapperElement();
+    const bin = $('binaryView'), empty = $('emptyView');
+    bin.style.display = empty.style.display = 'none';
+    cmEl.style.visibility = 'hidden';
+    if (!p || !state.files[p]) {
+      editor.swapDoc(blankDoc);
+      empty.style.display = 'flex';
+      return;
+    }
+    const f = state.files[p];
+    if (f.binary) {
+      editor.swapDoc(blankDoc);
+      bin.style.display = 'flex';
+      const img = bin.querySelector('img');
+      if (IMG_EXT.test(p)) { img.src = f.content; img.style.display = ''; }
+      else { img.removeAttribute('src'); img.style.display = 'none'; }
+      bin.querySelector('.info').textContent = `${p}（バイナリファイル・約${Math.round(f.content.length * 0.75 / 1024)}KB）`;
+      return;
+    }
+    cmEl.style.visibility = '';
+    editor.swapDoc(getDoc(p));
+    editor.refresh();
+    editor.focus();
+  }
+
+  // ============================================================
+  //  タブ
+  // ============================================================
+  function openFile(p) {
+    if (!state.files[p]) return;
+    if (!state.tabs.includes(p)) state.tabs.push(p);
+    state.active = p;
+    state.selectedFolder = dirName(p);
+    if (isHtml(p)) state.previewPath = p;
+    renderAll();
+    runPreview();
+    scheduleSave();
+  }
+
+  function closeTab(p) {
+    const i = state.tabs.indexOf(p);
+    if (i < 0) return;
+    state.tabs.splice(i, 1);
+    if (state.active === p) state.active = state.tabs[Math.min(i, state.tabs.length - 1)] || null;
+    renderTabs(); renderTree(); showEditorFor(state.active);
+    scheduleSave();
+  }
+
+  function renderTabs() {
+    const bar = $('tabs');
+    bar.textContent = '';
+    for (const p of state.tabs) {
+      const t = document.createElement('div');
+      t.className = 'tab' + (p === state.active ? ' active' : '');
+      t.title = p;
+      const name = document.createElement('span');
+      name.textContent = baseName(p);
+      name.className = 'ext-' + extClass(p);
+      const x = document.createElement('button');
+      x.className = 'x'; x.textContent = '×'; x.title = '閉じる';
+      x.onclick = e => { e.stopPropagation(); closeTab(p); };
+      t.onclick = () => openFile(p);
+      t.onauxclick = e => { if (e.button === 1) closeTab(p); };
+      t.append(name, x);
+      bar.append(t);
+      if (p === state.active) requestAnimationFrame(() => t.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+    }
+  }
+
+  function extClass(p) {
+    const e = extOf(p);
+    if (e === 'html' || e === 'htm') return 'html';
+    if (e === 'css') return 'css';
+    if (['js', 'mjs', 'cjs', 'json'].includes(e)) return 'js';
+    if (IMG_EXT.test(p)) return 'img';
+    return 'other';
+  }
+
+  // ============================================================
+  //  ファイルツリー
+  // ============================================================
+  function renderTree() {
+    const tree = $('tree');
+    const scroll = tree.scrollTop;
+    tree.textContent = '';
+    const folders = allFolders();
+    const files = Object.keys(state.files);
+
+    const childrenOf = dir => {
+      const pre = dir ? dir + '/' : '';
+      const isChild = p => p.startsWith(pre) && !p.slice(pre.length).includes('/');
+      const sub = [...folders].filter(isChild).sort((a, b) => a.localeCompare(b));
+      const fs = files.filter(isChild).sort((a, b) => a.localeCompare(b));
+      return { sub, fs };
+    };
+
+    const walk = (dir, depth) => {
+      const { sub, fs } = childrenOf(dir);
+      for (const f of sub) {
+        const open = !state.collapsed.has(f);
+        const row = makeRow(f, depth, true, open);
+        tree.append(row);
+        if (open) walk(f, depth + 1);
+      }
+      for (const f of fs) tree.append(makeRow(f, depth, false));
+    };
+    walk('', 0);
+
+    if (!files.length && !folders.size) {
+      const d = document.createElement('div');
+      d.style.cssText = 'padding:10px;color:var(--muted);font-size:12px';
+      d.textContent = 'ファイルがありません。「＋ファイル」で作成するか、ファイルをここにドロップしてください。';
+      tree.append(d);
+    }
+    tree.scrollTop = scroll;
+  }
+
+  function makeRow(p, depth, isFolder, open) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.style.paddingLeft = (6 + depth * 14) + 'px';
+    row.title = p;
+    row.dataset.path = p;
+    row.dataset.folder = isFolder ? '1' : '';
+    if (!isFolder && p === state.active) row.classList.add('active');
+    if (isFolder && p === state.selectedFolder) row.classList.add('folder-sel');
+
+    const ico = document.createElement('span');
+    ico.className = 'ico';
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = baseName(p);
+
+    if (isFolder) {
+      ico.textContent = open ? '▾' : '▸';
+      name.textContent = baseName(p) + '/';
+      row.onclick = () => {
+        state.collapsed.has(p) ? state.collapsed.delete(p) : state.collapsed.add(p);
+        state.selectedFolder = p;
+        renderTree(); scheduleSave();
+      };
+    } else {
+      ico.textContent = '•';
+      ico.className += ' ext-' + extClass(p);
+      row.onclick = () => openFile(p);
+    }
+
+    const acts = document.createElement('span');
+    acts.className = 'acts';
+    const mk = (label, title, fn) => {
+      const b = document.createElement('button');
+      b.textContent = label; b.title = title;
+      b.onclick = e => { e.stopPropagation(); fn(); };
+      acts.append(b);
+    };
+    if (isFolder) {
+      mk('＋', 'このフォルダに新規ファイル', () => promptNewFile(p));
+      mk('▣', 'このフォルダに新規フォルダ', () => promptNewFolder(p));
+    }
+    mk('✎', '名前変更・移動', () => promptRename(p, isFolder));
+    mk('🗑', '削除', () => deletePath(p, isFolder));
+
+    // ドラッグで移動
+    row.draggable = true;
+    row.ondragstart = e => { e.dataTransfer.setData('text/x-editor-path', p); e.dataTransfer.effectAllowed = 'move'; };
+    if (isFolder) {
+      row.ondragover = e => { e.preventDefault(); row.classList.add('drop'); };
+      row.ondragleave = () => row.classList.remove('drop');
+      row.ondrop = e => { e.preventDefault(); e.stopPropagation(); row.classList.remove('drop'); handleDrop(e, p); };
+    }
+
+    row.append(ico, name, acts);
+    return row;
+  }
+
+  // ツリー余白へのドロップ = ルートへ
+  const treeEl = $('tree');
+  treeEl.ondragover = e => { e.preventDefault(); treeEl.classList.add('drop-root'); };
+  treeEl.ondragleave = e => { if (e.target === treeEl) treeEl.classList.remove('drop-root'); };
+  treeEl.ondrop = e => { e.preventDefault(); treeEl.classList.remove('drop-root'); handleDrop(e, ''); };
+
+  async function handleDrop(e, targetDir) {
+    $('tree').classList.remove('drop-root');
+    const src = e.dataTransfer.getData('text/x-editor-path');
+    if (src) {
+      const isFolder = !state.files[src];
+      if (isFolder && (targetDir === src || targetDir.startsWith(src + '/'))) return;
+      const dest = (targetDir ? targetDir + '/' : '') + baseName(src);
+      if (dest !== src) movePath(src, dest, isFolder);
+      return;
+    }
+    if (e.dataTransfer.files.length) {
+      await addUploadedFiles([...e.dataTransfer.files].map(f => [f, f.name]), targetDir);
+    }
+  }
+
+  // ============================================================
+  //  ファイル操作
+  // ============================================================
+  function exists(p) { return !!state.files[p] || allFolders().has(p); }
+
+  function promptNewFile(dir = state.selectedFolder) {
+    const input = prompt('新しいファイル名（例: js/app.js）', dir ? dir + '/' : '');
+    if (input == null) return;
+    const p = normalize(input);
+    if (!p || input.trim().endsWith('/')) return toast('ファイル名を入力してください');
+    if (exists(p)) return toast('同じ名前のファイル／フォルダがあります');
+    state.files[p] = { content: templateFor(p) };
+    state.collapsed.delete(dirName(p));
+    openFile(p);
+  }
+
+  function templateFor(p) {
+    if (isHtml(p)) {
+      const depth = p.split('/').length - 1;
+      return `<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>${baseName(p).replace(/\.html?$/i, '')}</title>
+  ${state.files['css/style.css'] ? `<link rel="stylesheet" href="${'../'.repeat(depth)}css/style.css">` : ''}
+</head>
+<body>
+
 </body>
 </html>
 `;
-
-  const $ = id => document.getElementById(id);
-  const statusEl = $('status');
-  let fileName = safeGet(NAME_KEY) || 'index.html';
-
-  // ---------- storage (ブラウザ内のみ) ----------
-  function safeGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
-  function safeSet(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } }
-
-  // ---------- editor ----------
-  let editor;
-  const textarea = $('code');
-  if (window.CodeMirror) {
-    editor = CodeMirror.fromTextArea(textarea, {
-      mode: 'htmlmixed', theme: 'material-darker', lineNumbers: true, lineWrapping: true,
-      indentUnit: 2, tabSize: 2, autoCloseTags: true, autoCloseBrackets: true,
-      extraKeys: {
-        'Tab': cm => cm.somethingSelected() ? cm.indentSelection('add') : cm.replaceSelection('  '),
-        'Shift-Tab': cm => cm.indentSelection('subtract'),
-      },
-    });
-  } else {
-    // CDNが読めない場合のフォールバック
-    textarea.className = 'fallback';
-    textarea.addEventListener('keydown', e => {
-      if (e.key === 'Tab') {
-        e.preventDefault();
-        const s = textarea.selectionStart;
-        textarea.setRangeText('  ', s, textarea.selectionEnd, 'end');
-        textarea.dispatchEvent(new Event('input'));
-      }
-    });
-    editor = {
-      getValue: () => textarea.value,
-      setValue: v => { textarea.value = v; textarea.dispatchEvent(new Event('input')); },
-      on: (ev, fn) => textarea.addEventListener('input', fn),
-      refresh() {}, focus: () => textarea.focus(),
-    };
+    }
+    return '';
   }
 
-  // ---------- preview ----------
-  const preview = $('preview');
-  function run() { preview.srcdoc = editor.getValue(); }
+  function promptNewFolder(dir = state.selectedFolder) {
+    const input = prompt('新しいフォルダ名（例: assets/images）', dir ? dir + '/' : '');
+    if (input == null) return;
+    const p = normalize(input);
+    if (!p) return toast('フォルダ名を入力してください');
+    if (exists(p)) return toast('同じ名前のファイル／フォルダがあります');
+    state.folders.add(p);
+    state.collapsed.delete(dirName(p));
+    state.selectedFolder = p;
+    renderTree(); scheduleSave();
+  }
 
-  let timer;
-  editor.on('change', () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      if ($('autoRun').checked) run();
-      setStatus(safeSet(STORAGE_KEY, editor.getValue()) ? '自動保存済み (ブラウザ内)' : '保存できません');
-    }, 400);
+  function promptRename(p, isFolder) {
+    const input = prompt('新しい名前（パスを変えると移動できます）', p);
+    if (input == null) return;
+    const dest = normalize(input);
+    if (!dest || dest === p) return;
+    if (isFolder && dest.startsWith(p + '/')) return toast('フォルダを自分の中には移動できません');
+    movePath(p, dest, isFolder);
+  }
+
+  function movePath(src, dest, isFolder) {
+    if (exists(dest)) return toast(`「${dest}」はすでに存在します`);
+    const map = []; // [old, new]
+    if (isFolder) {
+      for (const f of Object.keys(state.files)) if (f.startsWith(src + '/')) map.push([f, dest + f.slice(src.length)]);
+      const newFolders = new Set();
+      for (const f of state.folders) newFolders.add(f === src || f.startsWith(src + '/') ? dest + f.slice(src.length) : f);
+      if (!map.length) newFolders.add(dest);
+      state.folders = newFolders;
+      state.collapsed = new Set([...state.collapsed].map(f => f === src || f.startsWith(src + '/') ? dest + f.slice(src.length) : f));
+      if (state.selectedFolder === src || state.selectedFolder.startsWith(src + '/')) state.selectedFolder = dest + state.selectedFolder.slice(src.length);
+    } else {
+      map.push([src, dest]);
+    }
+    for (const [o, n] of map) {
+      state.files[n] = state.files[o]; delete state.files[o];
+      if (docs.has(o)) { docs.set(n, docs.get(o)); docs.delete(o); docs.get(n).setOption?.('mode', modeFor(n)); }
+      state.tabs = state.tabs.map(t => t === o ? n : t);
+      if (state.active === o) state.active = n;
+      if (state.previewPath === o) state.previewPath = n;
+    }
+    // 拡張子が変わった場合に備え Doc を作り直す（履歴は失われるがモードを正しくする）
+    for (const [o, n] of map) if (extOf(o) !== extOf(n)) docs.delete(n);
+    state.collapsed.delete(dirName(dest));
+    renderAll(); runPreview(); scheduleSave();
+    toast(`${src} → ${dest}`);
+  }
+
+  function deletePath(p, isFolder) {
+    const targets = isFolder ? Object.keys(state.files).filter(f => f.startsWith(p + '/')) : [p];
+    const msg = isFolder ? `フォルダ「${p}」と中身 ${targets.length} 個を削除しますか？` : `「${p}」を削除しますか？`;
+    if (!confirm(msg)) return;
+    for (const f of targets) {
+      delete state.files[f]; docs.delete(f);
+      state.tabs = state.tabs.filter(t => t !== f);
+    }
+    if (isFolder) state.folders = new Set([...state.folders].filter(f => f !== p && !f.startsWith(p + '/')));
+    if (!state.files[state.active]) state.active = state.tabs[state.tabs.length - 1] || null;
+    if (!state.files[state.previewPath]) state.previewPath = null;
+    if (state.selectedFolder === p || state.selectedFolder.startsWith(p + '/')) state.selectedFolder = dirName(p);
+    renderAll(); runPreview(); scheduleSave();
+  }
+
+  // ============================================================
+  //  取り込み／書き出し
+  // ============================================================
+  const readText = f => f.text();
+  const readDataURL = f => new Promise((res, rej) => {
+    const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(f);
   });
 
-  function setStatus(t) { statusEl.textContent = `${fileName} — ${t}`; }
-  function toast(msg) {
-    const t = $('toast'); t.textContent = msg; t.classList.add('show');
-    clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2000);
+  // entries: [File, relativePath][]
+  async function addUploadedFiles(entries, dir = '') {
+    let n = 0, last = null;
+    for (const [file, rel] of entries) {
+      const p = normalize((dir ? dir + '/' : '') + rel);
+      if (!p) continue;
+      if (state.files[p] && !confirm(`「${p}」は既にあります。上書きしますか？`)) continue;
+      state.files[p] = isTextPath(p) ? { content: await readText(file) } : { content: await readDataURL(file), binary: true };
+      docs.delete(p);
+      n++; last = p;
+    }
+    if (!n) return;
+    if (dir) state.collapsed.delete(dir);
+    renderAll(); runPreview(); scheduleSave();
+    if (n === 1 && last && !state.files[last].binary) openFile(last);
+    toast(`${n} 個のファイルを追加しました`);
   }
 
-  // ---------- share via URL hash ----------
+  function replaceProject(files, folders = []) {
+    state.files = files;
+    state.folders = new Set(folders);
+    state.tabs = []; state.active = null; state.previewPath = null;
+    state.collapsed = new Set(); state.selectedFolder = '';
+    docs.clear();
+    const first = pickEntryHtml();
+    if (first) { state.tabs = [first]; state.active = first; state.previewPath = first; }
+    renderAll(); runPreview(); scheduleSave();
+  }
+
+  function pickEntryHtml() {
+    const htmls = Object.keys(state.files).filter(isHtml).sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b));
+    return htmls.find(p => baseName(p) === 'index.html') || htmls[0] || null;
+  }
+
+  // ZIP / フォルダの共通の「トップフォルダだけの階層」を外す
+  function stripCommonRoot(paths) {
+    if (!paths.length) return '';
+    const first = paths[0].split('/');
+    if (first.length < 2) return '';
+    const root = first[0] + '/';
+    return paths.every(p => p.startsWith(root)) ? root : '';
+  }
+
+  $('inFiles').onchange = async e => {
+    await addUploadedFiles([...e.target.files].map(f => [f, f.name]), state.selectedFolder);
+    e.target.value = '';
+  };
+
+  $('inFolder').onchange = async e => {
+    const list = [...e.target.files];
+    e.target.value = '';
+    if (!list.length) return;
+    if (!confirm('今のプロジェクトを置き換えて、このフォルダを開きますか？')) return;
+    const rels = list.map(f => f.webkitRelativePath || f.name);
+    const root = stripCommonRoot(rels);
+    const files = {};
+    for (let i = 0; i < list.length; i++) {
+      const p = normalize(rels[i].slice(root.length));
+      if (!p || /(^|\/)(\.git|node_modules|\.DS_Store)(\/|$)/.test(p)) continue;
+      files[p] = isTextPath(p) ? { content: await readText(list[i]) } : { content: await readDataURL(list[i]), binary: true };
+    }
+    replaceProject(files);
+    toast(`${Object.keys(files).length} 個のファイルを読み込みました`);
+  };
+
+  $('inZip').onchange = async e => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!window.JSZip) return toast('ZIP部品を読み込めませんでした');
+    if (!confirm('今のプロジェクトを置き換えて、このZIPを開きますか？')) return;
+    try {
+      const zip = await JSZip.loadAsync(file);
+      const entries = Object.values(zip.files).filter(z => !z.dir && !/(^|\/)(__MACOSX|\.DS_Store)/.test(z.name));
+      const root = stripCommonRoot(entries.map(z => z.name));
+      const files = {}, folders = [];
+      for (const z of entries) {
+        const p = normalize(z.name.slice(root.length));
+        if (!p) continue;
+        if (isTextPath(p)) files[p] = { content: await z.async('string') };
+        else {
+          const b64 = await z.async('base64');
+          files[p] = { content: `data:${mimeOf(p)};base64,${b64}`, binary: true };
+        }
+      }
+      Object.values(zip.files).filter(z => z.dir).forEach(z => { const p = normalize(z.name.slice(root.length)); if (p) folders.push(p); });
+      replaceProject(files, folders);
+      toast(`${file.name} を開きました（${Object.keys(files).length} ファイル）`);
+    } catch (err) {
+      toast('ZIPの読み込みに失敗: ' + err.message);
+    }
+  };
+
+  function mimeOf(p) {
+    return ({
+      png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp',
+      svg: 'image/svg+xml', ico: 'image/x-icon', bmp: 'image/bmp', avif: 'image/avif',
+      woff: 'font/woff', woff2: 'font/woff2', ttf: 'font/ttf', otf: 'font/otf',
+      mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', mp4: 'video/mp4', webm: 'video/webm',
+      pdf: 'application/pdf', css: 'text/css', js: 'text/javascript', html: 'text/html', json: 'application/json',
+    })[extOf(p)] || 'application/octet-stream';
+  }
+
+  async function downloadZip() {
+    if (!window.JSZip) return toast('ZIP部品を読み込めませんでした');
+    const zip = new JSZip();
+    for (const [p, f] of Object.entries(state.files)) {
+      if (f.binary) zip.file(p, f.content.split(',')[1] || '', { base64: true });
+      else zip.file(p, f.content);
+    }
+    for (const d of state.folders) if (!Object.keys(state.files).some(f => f.startsWith(d + '/'))) zip.folder(d);
+    const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'project.zip';
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  $('btnZip').onclick = downloadZip;
+
+  $('btnNewProject').onclick = () => {
+    if (!confirm('今のプロジェクトを破棄して、新しいプロジェクトを作りますか？\n（必要ならZIPダウンロードで保存してから）')) return;
+    history.replaceState(null, '', location.pathname);
+    replaceProject(Object.fromEntries(Object.entries(DEFAULT_FILES).map(([p, c]) => [p, { content: c }])));
+  };
+
+  // ============================================================
+  //  共有URL（プロジェクト全体を圧縮して #以降へ）
+  // ============================================================
   const b64url = bytes => {
     let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
     return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   };
   const fromB64url = str => {
-    str = str.replace(/-/g, '+').replace(/_/g, '/');
-    const bin = atob(str); const out = new Uint8Array(bin.length);
+    const bin = atob(str.replace(/-/g, '+').replace(/_/g, '/'));
+    const out = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
     return out;
   };
   async function compress(text) {
-    const stream = new Blob([text]).stream().pipeThrough(new CompressionStream('deflate-raw'));
-    return new Uint8Array(await new Response(stream).arrayBuffer());
+    const s = new Blob([text]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+    return new Uint8Array(await new Response(s).arrayBuffer());
   }
   async function decompress(bytes) {
-    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-    return await new Response(stream).text();
+    const s = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return new Response(s).text();
   }
 
   $('btnShare').onclick = async () => {
     try {
-      const code = 'z' + b64url(await compress(editor.getValue()));
+      const data = { v: 1, files: state.files, folders: [...state.folders], entry: state.previewPath };
+      const code = 'p' + b64url(await compress(JSON.stringify(data)));
       const url = `${location.origin}${location.pathname}#${code}`;
       history.replaceState(null, '', '#' + code);
       await navigator.clipboard.writeText(url);
-      toast(url.length > 8000 ? 'URLをコピーしました(長いので一部環境で開けない可能性あり)' : '共有URLをコピーしました');
+      const kb = Math.round(url.length / 1024);
+      toast(url.length > 30000 ? `URLをコピーしました（${kb}KBと長いので、共有先によっては切れます。ZIP推奨）` : '共有URLをコピーしました');
     } catch (e) {
       toast('共有URLの作成に失敗: ' + e.message);
     }
   };
 
-  // ---------- file ops ----------
-  $('btnNew').onclick = () => {
-    if (!confirm('現在の内容を破棄して新規作成しますか？')) return;
-    fileName = 'index.html'; safeSet(NAME_KEY, fileName);
-    history.replaceState(null, '', location.pathname);
-    editor.setValue(TEMPLATE);
-  };
-
-  $('fileInput').onchange = async e => {
-    const f = e.target.files[0]; if (!f) return;
-    fileName = f.name; safeSet(NAME_KEY, fileName);
-    editor.setValue(await f.text());
-    run(); e.target.value = '';
-    toast(`${f.name} を開きました`);
-  };
-
-  function download() {
-    const blob = new Blob([editor.getValue()], { type: 'text/html' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = fileName;
-    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  // ============================================================
+  //  プレビュー（HTML から参照される CSS / JS / 画像をインライン化）
+  // ============================================================
+  function asDataURL(p) {
+    const f = state.files[p];
+    if (f.binary) return f.content;
+    return `data:${mimeOf(p)};charset=utf-8,` + encodeURIComponent(f.content);
   }
-  $('btnSave').onclick = download;
-  $('btnRun').onclick = run;
 
-  $('btnToggle').onclick = () => { document.body.classList.toggle('no-preview'); editor.refresh(); };
+  function processCss(css, fromPath, seen = new Set()) {
+    // @import "x.css";  / @import url(x.css);
+    css = css.replace(/@import\s+(?:url\(\s*)?(['"]?)([^'")\s;]+)\1\s*\)?\s*([^;]*);/g, (m, q, ref) => {
+      const p = resolveRef(fromPath, ref);
+      if (!p || seen.has(p) || state.files[p].binary) return m;
+      seen.add(p);
+      return processCss(state.files[p].content, p, seen);
+    });
+    return css.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g, (m, q, ref) => {
+      const p = resolveRef(fromPath, ref);
+      return p ? `url("${asDataURL(p)}")` : m;
+    });
+  }
+
+  const NAV_SCRIPT = `
+(function(){
+  document.addEventListener('click', function(e){
+    var a = e.target.closest && e.target.closest('a[data-vpath]');
+    if (!a || e.defaultPrevented || a.target === '_blank') return;
+    e.preventDefault();
+    parent.postMessage({ __htmlEditorNav: a.getAttribute('data-vpath'), hash: a.getAttribute('data-vhash') || '' }, '*');
+  });
+  window.addEventListener('error', function(e){
+    parent.postMessage({ __htmlEditorError: String(e.message) + (e.lineno ? ' (line ' + e.lineno + ')' : '') }, '*');
+  });
+})();`;
+
+  function buildPage(path) {
+    const f = state.files[path];
+    if (!f) return '<p style="font-family:sans-serif;color:#888;padding:1em">プレビューするHTMLファイルがありません</p>';
+    const doc = new DOMParser().parseFromString(f.content, 'text/html');
+
+    // <link rel="stylesheet" href="...">
+    doc.querySelectorAll('link[href]').forEach(link => {
+      const rel = (link.getAttribute('rel') || '').toLowerCase();
+      const p = resolveRef(path, link.getAttribute('href'));
+      if (!p) return;
+      if (rel.split(/\s+/).includes('stylesheet') && !state.files[p].binary) {
+        const style = doc.createElement('style');
+        if (link.media) style.media = link.media;
+        style.textContent = processCss(state.files[p].content, p);
+        link.replaceWith(style);
+      } else if (rel.includes('icon')) {
+        link.setAttribute('href', asDataURL(p));
+      }
+    });
+
+    // <style> 内の url()
+    doc.querySelectorAll('style').forEach(s => { s.textContent = processCss(s.textContent, path); });
+
+    // <script src="...">
+    doc.querySelectorAll('script[src]').forEach(s => {
+      const p = resolveRef(path, s.getAttribute('src'));
+      if (!p || state.files[p].binary) return;
+      s.removeAttribute('src');
+      s.textContent = state.files[p].content.replace(/<\/(script)/gi, '<\\/$1');
+    });
+
+    // 画像・メディアなど
+    doc.querySelectorAll('[src]').forEach(el => {
+      if (el.tagName === 'SCRIPT') return;
+      const p = resolveRef(path, el.getAttribute('src'));
+      if (!p) return;
+      if (el.tagName === 'IFRAME' && isHtml(p)) { el.removeAttribute('src'); el.setAttribute('srcdoc', buildPage(p)); return; }
+      el.setAttribute('src', asDataURL(p));
+    });
+    doc.querySelectorAll('[srcset]').forEach(el => {
+      el.setAttribute('srcset', el.getAttribute('srcset').split(',').map(part => {
+        const [u, ...rest] = part.trim().split(/\s+/);
+        const p = resolveRef(path, u);
+        return [p ? asDataURL(p) : u, ...rest].join(' ');
+      }).join(', '));
+    });
+    doc.querySelectorAll('[style]').forEach(el => el.setAttribute('style', processCss(el.getAttribute('style'), path)));
+
+    // ページ内リンク → 親に通知して切り替え
+    doc.querySelectorAll('a[href]').forEach(a => {
+      const href = a.getAttribute('href');
+      const p = resolveRef(path, href);
+      if (!p) return;
+      if (isHtml(p)) {
+        a.setAttribute('data-vpath', p);
+        const h = href.split('#')[1];
+        if (h) a.setAttribute('data-vhash', h);
+      } else {
+        a.setAttribute('href', asDataURL(p));
+      }
+    });
+
+    const nav = doc.createElement('script');
+    nav.textContent = NAV_SCRIPT;
+    (doc.head || doc.documentElement).prepend(nav);
+
+    return '<!DOCTYPE html>\n' + doc.documentElement.outerHTML;
+  }
+
+  const preview = $('preview');
+  let pendingHash = '';
+  function runPreview() {
+    if (!state.previewPath || !state.files[state.previewPath]) state.previewPath = pickEntryHtml();
+    renderPageSelect();
+    let html = buildPage(state.previewPath);
+    if (pendingHash) {
+      html = html.replace('</body>', `<script>location.hash=${JSON.stringify(pendingHash)}<\/script></body>`);
+      pendingHash = '';
+    }
+    preview.srcdoc = html;
+  }
+
+  let previewTimer;
+  function schedulePreview() {
+    if (!$('autoRun').checked) return;
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(runPreview, 400);
+  }
+
+  window.addEventListener('message', e => {
+    if (e.source !== preview.contentWindow || !e.data) return;
+    if (e.data.__htmlEditorNav && state.files[e.data.__htmlEditorNav]) {
+      state.previewPath = e.data.__htmlEditorNav;
+      pendingHash = e.data.hash || '';
+      runPreview(); scheduleSave();
+    }
+    if (e.data.__htmlEditorError) setStatus('プレビューでエラー: ' + e.data.__htmlEditorError);
+  });
+
+  function renderPageSelect() {
+    const sel = $('pageSelect');
+    const htmls = Object.keys(state.files).filter(isHtml).sort();
+    sel.textContent = '';
+    for (const p of htmls) {
+      const o = document.createElement('option');
+      o.value = o.textContent = p;
+      if (p === state.previewPath) o.selected = true;
+      sel.append(o);
+    }
+    if (!htmls.length) { const o = document.createElement('option'); o.textContent = '（HTMLなし）'; sel.append(o); }
+  }
+  $('pageSelect').onchange = e => { state.previewPath = e.target.value; runPreview(); scheduleSave(); };
+  $('btnReload').onclick = runPreview;
+  $('btnRun').onclick = runPreview;
   $('btnPopout').onclick = () => {
-    const url = URL.createObjectURL(new Blob([editor.getValue()], { type: 'text/html' }));
+    const url = URL.createObjectURL(new Blob([buildPage(state.previewPath)], { type: 'text/html' }));
     window.open(url, '_blank');
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   };
 
-  // ---------- keyboard ----------
+  // ============================================================
+  //  UI 共通
+  // ============================================================
+  function renderAll() { renderTree(); renderTabs(); showEditorFor(state.active); }
+
+  const statusEl = $('status');
+  function setStatus(t) { statusEl.textContent = t; }
+  function toast(msg) {
+    const t = $('toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2500);
+  }
+
+  $('btnNewFile').onclick = () => promptNewFile();
+  $('btnNewFolder').onclick = () => promptNewFolder();
+  $('btnToggle').onclick = () => { document.body.classList.toggle('no-preview'); editor.refresh(); };
+  $('btnSidebar').onclick = () => { document.body.classList.toggle('no-sidebar'); editor.refresh(); };
+
   document.addEventListener('keydown', e => {
     const mod = e.ctrlKey || e.metaKey;
-    if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); download(); }
-    if (mod && e.key === 'Enter') { e.preventDefault(); run(); }
+    if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); saveNow(); downloadZip(); }
+    if (mod && e.key === 'Enter') { e.preventDefault(); runPreview(); }
   });
 
-  // ---------- resizable divider ----------
+  // 仕切りのドラッグ
   const main = $('main'), divider = $('divider'), edPane = $('editorPane'), pvPane = $('previewPane');
   divider.addEventListener('pointerdown', e => {
     e.preventDefault();
     divider.setPointerCapture(e.pointerId);
     divider.classList.add('drag'); main.classList.add('dragging');
     const vertical = getComputedStyle(main).flexDirection === 'column';
+    const startRect = edPane.getBoundingClientRect();
+    const total = startRect[vertical ? 'height' : 'width'] + pvPane.getBoundingClientRect()[vertical ? 'height' : 'width'];
     const move = ev => {
-      const r = main.getBoundingClientRect();
-      let ratio = vertical ? (ev.clientY - r.top) / r.height : (ev.clientX - r.left) / r.width;
-      ratio = Math.min(0.9, Math.max(0.1, ratio));
-      edPane.style.flex = `0 0 ${ratio * 100}%`;
+      let size = vertical ? ev.clientY - startRect.top : ev.clientX - startRect.left;
+      size = Math.min(total - 150, Math.max(150, size));
+      edPane.style.flex = `0 0 ${size}px`;
       pvPane.style.flex = '1 1 0';
       editor.refresh();
     };
@@ -259,21 +1034,55 @@
     divider.addEventListener('pointerup', up);
   });
 
-  // ---------- init ----------
+  window.addEventListener('beforeunload', () => { idb.set('project', snapshot()); });
+
+  // ============================================================
+  //  起動
+  // ============================================================
   async function init() {
-    let content = null;
     const hash = location.hash.slice(1);
-    if (hash.startsWith('z')) {
-      try { content = await decompress(fromB64url(hash.slice(1))); toast('共有URLから読み込みました'); }
-      catch { toast('共有URLの読み込みに失敗しました'); }
+    let loaded = null;
+
+    if (hash.startsWith('p') || hash.startsWith('z')) {
+      try {
+        const text = await decompress(fromB64url(hash.slice(1)));
+        if (hash[0] === 'p') {
+          const d = JSON.parse(text);
+          loaded = { files: d.files, folders: d.folders || [], previewPath: d.entry };
+        } else {
+          loaded = { files: { 'index.html': { content: text } } }; // 旧形式（1ファイル版）
+        }
+        toast('共有URLから読み込みました');
+      } catch { toast('共有URLの読み込みに失敗しました'); }
     }
-    if (content == null) content = safeGet(STORAGE_KEY);
-    editor.setValue(content ?? TEMPLATE);
-    run();
+
+    if (!loaded) {
+      try { loaded = await idb.get('project'); } catch {}
+    }
+
+    if (!loaded) {
+      // 1ファイル版の保存データがあれば引き継ぐ
+      let old = null;
+      try { old = localStorage.getItem('html-editor:content'); } catch {}
+      const files = Object.fromEntries(Object.entries(DEFAULT_FILES).map(([p, c]) => [p, { content: c }]));
+      if (old) files['index.html'] = { content: old };
+      loaded = { files };
+    }
+
+    state.files = loaded.files || {};
+    state.folders = new Set(loaded.folders || []);
+    state.collapsed = new Set(loaded.collapsed || []);
+    state.tabs = (loaded.tabs || []).filter(p => state.files[p]);
+    state.active = state.files[loaded.active] ? loaded.active : null;
+    state.previewPath = state.files[loaded.previewPath] ? loaded.previewPath : pickEntryHtml();
+    if (!state.active && state.previewPath) { state.active = state.previewPath; state.tabs = [state.previewPath]; }
+    if (state.active) state.selectedFolder = dirName(state.active);
+
+    renderAll();
+    runPreview();
+    if (loaded && hash) scheduleSave();
     setStatus('準備完了');
-    editor.focus();
   }
-  window.addEventListener('beforeunload', () => safeSet(STORAGE_KEY, editor.getValue()));
   init();
 })();
 </script>
