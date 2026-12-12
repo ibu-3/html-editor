@@ -1,4 +1,22 @@
 <!DOCTYPE html>
+<!--
+  HTML Editor
+  Copyright (C) 2026 OKU-Ikeda HS P.R.C
+
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU Affero General Public License as published
+  by the Free Software Foundation, version 3.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU Affero General Public License for more details.
+
+  You should have received a copy of the GNU Affero General Public License
+  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+  Source: https://github.com/ibu-3/html-editor
+-->
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
@@ -44,6 +62,12 @@
   .row:hover .acts { display:flex; }
   .row .acts button { padding:0 5px; font-size:11px; line-height:18px; background:transparent; border-color:transparent; }
   .row .acts button:hover { border-color:var(--accent); }
+  /* マウスのない端末（スマホ・タブレット）では操作ボタンを常に表示 */
+  @media (hover: none) {
+    .row { height:32px; }
+    .row .acts { display:flex; }
+    .row .acts button { padding:0 8px; font-size:14px; line-height:26px; }
+  }
   .ext-html { color:#e8915b; } .ext-css { color:#58a6ff; } .ext-js { color:#e5c07b; }
   .ext-img { color:#c678dd; } .ext-other { color:var(--muted); }
 
@@ -146,6 +170,8 @@
 <!-- ▼ 作成者欄 -->
 <footer>
   作成者: <span class="author">OKU-Ikeda HS P.R.C</span>
+  ・ <a href="https://github.com/ibu-3/html-editor" target="_blank" rel="noopener">ソースコード</a>
+  （<a href="https://github.com/ibu-3/html-editor/blob/main/LICENSE" target="_blank" rel="noopener">AGPL-3.0</a>）
 </footer>
 <div id="toast"></div>
 
@@ -353,11 +379,14 @@ btn.addEventListener('click', () => {
     let d = docs.get(p);
     if (!d) {
       d = CodeMirror.Doc(state.files[p].content, modeFor(p));
+      // パスは名前変更・移動で変わるので、作成時の p ではなく d.path を参照する
+      d.path = p;
       d.on('change', () => {
-        if (!state.files[p]) return;
-        state.files[p].content = d.getValue();
+        const cur = d.path;
+        if (!state.files[cur]) return;
+        state.files[cur].content = d.getValue();
         scheduleSave();
-        schedulePreview(p);
+        schedulePreview(cur);
       });
       docs.set(p, d);
     }
@@ -635,13 +664,13 @@ btn.addEventListener('click', () => {
     }
     for (const [o, n] of map) {
       state.files[n] = state.files[o]; delete state.files[o];
-      if (docs.has(o)) { docs.set(n, docs.get(o)); docs.delete(o); docs.get(n).setOption?.('mode', modeFor(n)); }
+      if (docs.has(o)) { const d = docs.get(o); d.path = n; docs.set(n, d); docs.delete(o); }
       state.tabs = state.tabs.map(t => t === o ? n : t);
       if (state.active === o) state.active = n;
       if (state.previewPath === o) state.previewPath = n;
     }
     // 拡張子が変わった場合に備え Doc を作り直す（履歴は失われるがモードを正しくする）
-    for (const [o, n] of map) if (extOf(o) !== extOf(n)) docs.delete(n);
+    for (const [o, n] of map) if (extOf(o) !== extOf(n) && docs.has(n)) { docs.get(n).path = null; docs.delete(n); }
     state.collapsed.delete(dirName(dest));
     renderAll(); runPreview(); scheduleSave();
     toast(`${src} → ${dest}`);
@@ -821,7 +850,7 @@ btn.addEventListener('click', () => {
       const data = { v: 1, files: state.files, folders: [...state.folders], entry: state.previewPath };
       const code = 'p' + b64url(await compress(JSON.stringify(data)));
       const url = `${location.origin}${location.pathname}#${code}`;
-      history.replaceState(null, '', '#' + code);
+      // アドレスバーには残さない（残すと再読み込みで共有時点の状態に戻ってしまう）
       await navigator.clipboard.writeText(url);
       const kb = Math.round(url.length / 1024);
       toast(url.length > 30000 ? `URLをコピーしました（${kb}KBと長いので、共有先によっては切れます。ZIP推奨）` : '共有URLをコピーしました');
@@ -940,12 +969,14 @@ btn.addEventListener('click', () => {
   function runPreview() {
     if (!state.previewPath || !state.files[state.previewPath]) state.previewPath = pickEntryHtml();
     renderPageSelect();
-    let html = buildPage(state.previewPath);
-    if (pendingHash) {
-      html = html.replace('</body>', `<script>location.hash=${JSON.stringify(pendingHash)}<\/script></body>`);
-      pendingHash = '';
-    }
-    preview.srcdoc = html;
+    preview.srcdoc = buildPreviewHtml(state.previewPath, pendingHash);
+    pendingHash = '';
+  }
+
+  function buildPreviewHtml(path, hash) {
+    let html = buildPage(path);
+    if (hash) html = html.replace('</body>', `<script>location.hash=${JSON.stringify(hash)}<\/script></body>`);
+    return html;
   }
 
   let previewTimer;
@@ -980,10 +1011,31 @@ btn.addEventListener('click', () => {
   $('pageSelect').onchange = e => { state.previewPath = e.target.value; runPreview(); scheduleSave(); };
   $('btnReload').onclick = runPreview;
   $('btnRun').onclick = runPreview;
+  // 別タブ表示：プレビューと同じくサンドボックス付き iframe の中で動かす
+  // （blob: URL で直接開くとエディタと同じオリジンになり、保存データに触れられてしまうため）
   $('btnPopout').onclick = () => {
-    const url = URL.createObjectURL(new Blob([buildPage(state.previewPath)], { type: 'text/html' }));
-    window.open(url, '_blank');
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    if (!state.previewPath) return toast('プレビューするHTMLファイルがありません');
+    const w = window.open('', '_blank');
+    if (!w) return toast('ポップアップがブロックされました');
+    const d = w.document;
+    d.open();
+    d.write('<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title></title>'
+      + '<style>html,body{margin:0;height:100%}iframe{border:0;width:100%;height:100%;display:block;background:#fff}</style></head><body></body></html>');
+    d.close();
+    const frame = d.createElement('iframe');
+    frame.setAttribute('sandbox', preview.getAttribute('sandbox'));
+    d.body.append(frame);
+    const show = (path, hash) => {
+      frame.srcdoc = buildPreviewHtml(path, hash);
+      d.title = path + ' - プレビュー';
+    };
+    // 別タブ内のページ間リンク
+    w.addEventListener('message', e => {
+      if (e.source !== frame.contentWindow || !e.data) return;
+      const p = e.data.__htmlEditorNav;
+      if (p && state.files[p]) show(p, e.data.hash || '');
+    });
+    show(state.previewPath, '');
   };
 
   // ============================================================
@@ -1041,24 +1093,32 @@ btn.addEventListener('click', () => {
   // ============================================================
   async function init() {
     const hash = location.hash.slice(1);
-    let loaded = null;
+    let loaded = null, fromShare = false;
+    let saved = null;
+    try { saved = await idb.get('project'); } catch {}
 
     if (hash.startsWith('p') || hash.startsWith('z')) {
+      // 読み込んだらすぐハッシュを消す（再読み込みで共有時点に戻らないように）
+      history.replaceState(null, '', location.pathname + location.search);
       try {
         const text = await decompress(fromB64url(hash.slice(1)));
+        let shared;
         if (hash[0] === 'p') {
           const d = JSON.parse(text);
-          loaded = { files: d.files, folders: d.folders || [], previewPath: d.entry };
+          if (!d || typeof d.files !== 'object') throw new Error('bad data');
+          shared = { files: d.files, folders: d.folders || [], previewPath: d.entry };
         } else {
-          loaded = { files: { 'index.html': { content: text } } }; // 旧形式（1ファイル版）
+          shared = { files: { 'index.html': { content: text } } }; // 旧形式（1ファイル版）
         }
-        toast('共有URLから読み込みました');
+        const hasSaved = saved && saved.files && Object.keys(saved.files).length;
+        if (!hasSaved || confirm('共有URLのプロジェクトを開きますか？\n今ブラウザに保存されているプロジェクトは上書きされます。\n（キャンセルすると今のプロジェクトを開きます。必要なら先にZIPで保存してください）')) {
+          loaded = shared; fromShare = true;
+          toast('共有URLから読み込みました');
+        }
       } catch { toast('共有URLの読み込みに失敗しました'); }
     }
 
-    if (!loaded) {
-      try { loaded = await idb.get('project'); } catch {}
-    }
+    if (!loaded) loaded = saved;
 
     if (!loaded) {
       // 1ファイル版の保存データがあれば引き継ぐ
@@ -1080,7 +1140,7 @@ btn.addEventListener('click', () => {
 
     renderAll();
     runPreview();
-    if (loaded && hash) scheduleSave();
+    if (fromShare) scheduleSave();
     setStatus('準備完了');
   }
   init();
